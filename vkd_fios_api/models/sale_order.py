@@ -185,6 +185,41 @@ class SaleOrder(models.Model):
                 ('invoice_line_ids.product_id.product_tmpl_id.fios_service', '!=', False),
                 ('invoice_line_ids.product_id.product_tmpl_id.fios_tier_id', '!=', False)]
 
+    @api.model
+    def _fios_group_journal_codes(self):
+        """Journal codes whose branch invoices also count for the FIOS account
+        of the company above the branches (`vkd_fios_api.group_block_journal_codes`,
+        comma-separated, default KLRV). Empty = branches never count."""
+        raw = self.env['ir.config_parameter'].sudo().get_param(
+            'vkd_fios_api.group_block_journal_codes', 'KLRV')
+        return [c.strip() for c in str(raw or '').split(',') if c.strip()]
+
+    @api.model
+    def _fios_branch_companies(self, commercial):
+        """Branch companies anywhere under `commercial`. With the
+        kloudip_partner_branch module installed only contacts ticked
+        "Is Branch" count; without it, every child company does."""
+        Partner = self.env['res.partner'].sudo().with_context(active_test=False)
+        domain = [('id', 'child_of', commercial.id), ('id', '!=', commercial.id),
+                  ('is_company', '=', True)]
+        if 'is_branch' in Partner._fields:
+            domain.append(('is_branch', '=', True))
+        return Partner.search(domain)
+
+    @api.model
+    def _fios_invoice_partner_domain(self, commercial):
+        """Whose invoices count for a FIOS account of `commercial`: its own,
+        plus, for a top company with branches, the branches' invoices in the
+        group journals (KLRV). So the top account runs to the earliest due date
+        of all of them, and stays blocked while any of them is overdue."""
+        codes = self._fios_group_journal_codes()
+        branches = self._fios_branch_companies(commercial) if codes else False
+        if not branches:
+            return [('commercial_partner_id', '=', commercial.id)]
+        return ['|', ('commercial_partner_id', '=', commercial.id),
+                '&', ('commercial_partner_id', 'in', branches.ids),
+                ('journal_id.code', 'in', codes)]
+
     def _fios_open_invoices(self, partner):
         """Customer invoices of the partner's commercial entity that still have
         something to pay. Invoice-type child addresses ("..., Contact - I") are
@@ -195,9 +230,8 @@ class SaleOrder(models.Model):
         # due date computed from *today*, so it would slide every day.
         if self._fios_icp_flag('vkd_fios_api.days_left_include_draft'):
             states.append('draft')
-        domain = [
+        domain = self._fios_invoice_partner_domain(commercial) + [
             ('move_type', '=', 'out_invoice'),
-            ('commercial_partner_id', '=', commercial.id),
             ('state', 'in', states),
             ('invoice_date_due', '!=', False),
             ('payment_state', 'in', ('not_paid', 'partial')),

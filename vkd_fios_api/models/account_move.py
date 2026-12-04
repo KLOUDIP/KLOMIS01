@@ -26,11 +26,19 @@ class AccountMove(models.Model):
         commercials = invoices.commercial_partner_id
         if not commercials:
             return self.env['res.partner']
-        return self.env['res.partner'].sudo().search([
-            ('id', 'child_of', commercials.ids),
-            ('fios_provision_state', '=', 'active'),
-            ('fios_account_item_id', '!=', False),
-        ])
+        Partner = self.env['res.partner'].sudo()
+        active = [('fios_provision_state', '=', 'active'), ('fios_account_item_id', '!=', False)]
+        partners = Partner.search([('id', 'child_of', commercials.ids)] + active)
+        # A branch's invoice in a group journal (KLRV) also counts for the FIOS
+        # account of the company above it: re-sync those accounts too.
+        codes = SaleOrder._fios_group_journal_codes()
+        group_commercials = invoices.filtered(
+            lambda m: m.journal_id.code in codes).commercial_partner_id
+        if group_commercials:
+            partners |= Partner.search(
+                [('id', 'parent_of', group_commercials.ids),
+                 ('id', 'not in', group_commercials.ids)] + active)
+        return partners
 
     def _fios_sync_days_left(self, description, note_unchanged=True):
         """Re-sync the FIOS days-left counter of every FIOS account behind these
@@ -108,14 +116,18 @@ class AccountMove(models.Model):
             body = _("FIOS days left for %(partner)s could not be updated: %(error)s. "
                      "Use Provision / Resume on the contact to re-sync.") % {
                 'partner': partner.display_name, 'error': result.get('error')}
-        for move in self.sudo().filtered(
-                lambda m: m.move_type == 'out_invoice'
-                and m.commercial_partner_id == partner.commercial_partner_id):
+        moves = self.sudo().filtered(
+            lambda m: m.move_type == 'out_invoice'
+            and m.commercial_partner_id == partner.commercial_partner_id)
+        # The FIOS account of the company above a branch: note it on that
+        # contact, since the branch's invoices belong to another commercial partner.
+        targets = moves or partner.sudo()
+        for record in targets:
             try:
                 with self.env.cr.savepoint():
-                    move.message_post(body=body)
+                    record.message_post(body=body)
             except Exception:
-                _logger.exception("FIOS: could not post days-left note on move %s", move.id)
+                _logger.exception("FIOS: could not post days-left note on %s", record)
 
 
 class AccountPartialReconcile(models.Model):
