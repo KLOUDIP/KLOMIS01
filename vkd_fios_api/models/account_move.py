@@ -112,6 +112,8 @@ class AccountMove(models.Model):
                 'due': result['due_date'], 'source': result['source']}
             if result.get('re_enabled'):
                 body += ' ' + _("The blocked FIOS account was re-enabled.")
+            if result.get('disabled'):
+                body += ' ' + _("The FIOS account was switched off (overdue).")
         else:
             body = _("FIOS days left for %(partner)s could not be updated: %(error)s. "
                      "Use Provision / Resume on the contact to re-sync.") % {

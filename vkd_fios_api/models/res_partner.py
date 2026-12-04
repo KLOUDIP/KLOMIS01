@@ -11,9 +11,10 @@ from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
-# FIOS cuts access once the block-by-days counter reaches this value: an account
-# showing 0 days left has no days to spend and is already blocked on FIOS, so
-# Odoo must show it as blocked (and offer the grace period) at 0, not only at -1.
+# Days left at or below this value mean the customer has run out of paid days:
+# Odoo then switches the FIOS account off itself (see sale.order
+# _fios_disable_if_due). FIOS on its own only switches it off at its next daily
+# tick, once the counter has gone below 0.
 FIOS_BLOCK_DAYS_THRESHOLD = 0
 
 
@@ -93,9 +94,9 @@ class ResPartner(models.Model):
     fios_days_left_synced = fields.Datetime(string='Days Left Synced At', copy=False,
                                             readonly=True)
 
-    # Human-readable access state. FIOS blocks the account once the block-by-days
-    # counter reaches 0, which the raw `enabled` flag does not always reflect,
-    # so both are taken into account.
+    # Human-readable access state: FIOS's own `enabled` flag, as last read from
+    # (or set on) FIOS. The days counter is shown separately and does not decide
+    # the status: FIOS keeps an account enabled at 0 days until its daily tick.
     fios_account_status = fields.Selection([
         ('none', 'No Account'),
         ('active', 'Active'),
@@ -135,14 +136,12 @@ class ResPartner(models.Model):
         help='True when this account is blocked and has not yet used its grace period '
              'for the current billing cycle.')
 
-    @api.depends('fios_provision_state', 'fios_account_item_id',
-                 'fios_account_enabled', 'fios_days_counter')
+    @api.depends('fios_provision_state', 'fios_account_item_id', 'fios_account_enabled')
     def _compute_fios_account_status(self):
         for partner in self:
             if not partner.fios_account_item_id or partner.fios_provision_state != 'active':
                 partner.fios_account_status = 'none'
-            elif not partner.fios_account_enabled \
-                    or partner.fios_days_counter <= FIOS_BLOCK_DAYS_THRESHOLD:
+            elif not partner.fios_account_enabled:
                 partner.fios_account_status = 'blocked'
             else:
                 partner.fios_account_status = 'active'
@@ -446,6 +445,8 @@ class ResPartner(models.Model):
                 'days': res['days'], 'due': res['due_date'], 'source': res['source']}
             if res['re_enabled']:
                 message += ' ' + _("The FIOS account was blocked and has been re-enabled.")
+            if res.get('disabled'):
+                message += ' ' + _("The FIOS account has been switched off (overdue).")
             kind = 'success'
             if res['changed']:
                 self.message_post(body=_("FIOS days left synced manually: %s") % message)
@@ -482,6 +483,8 @@ class ResPartner(models.Model):
                                                  'source': res['source']}
                     if res['re_enabled']:
                         note += ' ' + _("The blocked FIOS account was re-enabled.")
+                    if res.get('disabled'):
+                        note += ' ' + _("The FIOS account was switched off (overdue).")
                     partner.message_post(body=note)
         except Exception as e:  # noqa: BLE001 - reported, run continues
             errors.append(_("days left: %s") % (str(e) or e.__class__.__name__))

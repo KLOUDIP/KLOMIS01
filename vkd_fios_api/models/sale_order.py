@@ -364,7 +364,7 @@ class SaleOrder(models.Model):
 
         Returns a dict: ok, error, changed, days, due_date, source, basis.
         """
-        res = {'ok': True, 'error': None, 'changed': False, 're_enabled': False,
+        res = {'ok': True, 'error': None, 'changed': False, 're_enabled': False, 'disabled': False,
                'days': None, 'due_date': False, 'source': None, 'basis': None}
         partner = partner.sudo()
         if partner.fios_provision_state != 'active' or not partner.fios_account_item_id:
@@ -414,6 +414,7 @@ class SaleOrder(models.Model):
             sync_vals['fios_days_counter'] = target
             partner.write(sync_vals)
             self._fios_reenable_if_due(partner, target, res)
+            self._fios_disable_if_due(partner, target, res)
             return res
 
         params = {
@@ -444,7 +445,28 @@ class SaleOrder(models.Model):
                      partner.id, target, delta, due_date, source)
         res['changed'] = True
         self._fios_reenable_if_due(partner, target, res)
+        self._fios_disable_if_due(partner, target, res)
         return res
+
+    def _fios_disable_if_due(self, partner, target, res):
+        """Switch the FIOS account off as soon as the counter shows no days left
+        (an invoice is overdue). FIOS itself would only do it at its next daily
+        tick, once the counter has gone below 0, leaving about a day of access
+        while Odoo already treats the customer as blocked. A running grace
+        period keeps the target above 0, so it is never cut short here."""
+        from .res_partner import FIOS_BLOCK_DAYS_THRESHOLD
+        if target > FIOS_BLOCK_DAYS_THRESHOLD or not partner.fios_account_enabled:
+            return
+        ok, error = self._fios_set_enabled(partner, False)
+        if ok:
+            res['disabled'] = True
+            res['changed'] = True
+            _logger.info("FIOS: account disabled for partner %s (days left %s)",
+                         partner.id, target)
+        else:
+            res.update(ok=False, error=_("days left set to %(days)s but the account could "
+                                         "not be disabled: %(error)s")
+                       % {'days': target, 'error': error})
 
     def _fios_reenable_if_due(self, partner, target, res):
         """Switch the FIOS account back on when the counter now gives access.
