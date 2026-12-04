@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Sri Lankan tax invoice: for a branch customer, Purchaser's TIN, Name and
+        Address come from the Legal Entity (top company). The branch name is
+        printed under "Additional Information". Non-branch customers print as before.
+    -->
+    <template id="report_invoice_document_lk_branch" inherit_id="vkd_lk_account_tax_report.report_invoice_document_lk">
+        <xpath expr="//span[@t-field='o.partner_id.vat']/.." position="before">
+            <t t-set="lk_purchaser" t-value="o.legal_partner_id if o.branch_partner_id else o.partner_id"/>
+        </xpath>
+        <xpath expr="//span[@t-field='o.partner_id.vat']" position="replace">
+            <span t-out="lk_purchaser.vat or ''"/>
+        </xpath>
+        <xpath expr="//span[@t-field='o.partner_id.parent_id.name']/.." position="attributes">
+            <attribute name="t-if">not o.branch_partner_id and o.partner_id.parent_id</attribute>
+        </xpath>
+        <xpath expr="//span[@t-field='o.partner_id.company_name']/.." position="attributes">
+            <attribute name="t-if">not o.branch_partner_id and o.partner_id.company_name</attribute>
+        </xpath>
+        <xpath expr="//span[@t-field='o.partner_id.name']" position="replace">
+            <span t-out="lk_purchaser.name"/>
+        </xpath>
+        <xpath expr="//div[@t-field='o.partner_id']" position="attributes">
+            <attribute name="t-if">not o.branch_partner_id</attribute>
+        </xpath>
+        <xpath expr="//div[@t-field='o.partner_id']" position="after">
+            <div t-else="" t-field="o.legal_partner_id"
+                 t-options='{"widget": "contact", "fields": ["address"], "no_marker": True}'/>
+        </xpath>
+        <xpath expr="//span[@t-field='o.additional_info']" position="before">
+            <t t-if="o.branch_partner_id">
+                <strong t-out="o.branch_display_name"/><t t-if="o.additional_info"> - </t>
+            </t>
+        </xpath>
+    </template>
+
+    <!--
+        Standard invoice (journals without "Is Sri Lankan Taxable"): for a branch
+        customer, print the Legal Entity's name and address, then the branch name.
+    -->
+    <template id="report_invoice_document_branch" inherit_id="account.report_invoice_document">
+        <xpath expr="//div[@name='address_not_same_as_shipping']//address" position="replace">
+            <t t-call="kloudip_partner_branch.invoice_branch_address"/>
+        </xpath>
+        <xpath expr="//div[@name='address_same_as_shipping']//address" position="replace">
+            <t t-call="kloudip_partner_branch.invoice_branch_address"/>
+        </xpath>
+        <xpath expr="//div[@name='no_shipping']//address" position="replace">
+            <t t-call="kloudip_partner_branch.invoice_branch_address"/>
+        </xpath>
+        <xpath expr="//div[@id='partner_vat_address_not_same_as_shipping']/span[@t-field='o.partner_id.vat']" position="replace">
+            <span t-out="(o.legal_partner_id if o.branch_partner_id else o.partner_id).vat or ''"/>
+        </xpath>
+        <xpath expr="//div[@id='partner_vat_address_same_as_shipping']/span[@t-field='o.partner_id.vat']" position="replace">
+            <span t-out="(o.legal_partner_id if o.branch_partner_id else o.partner_id).vat or ''"/>
+        </xpath>
+        <xpath expr="//div[@id='partner_vat_no_shipping']/span[@t-field='o.partner_id.vat']" position="replace">
+            <span t-out="(o.legal_partner_id if o.branch_partner_id else o.partner_id).vat or ''"/>
+        </xpath>
+    </template>
+
+    <template id="invoice_branch_address">
+        <t t-if="o.branch_partner_id">
+            <address class="mb-0">
+                <strong t-out="o.legal_partner_id.name"/><br/>
+                <span t-out="o.branch_display_name"/>
+                <div t-field="o.legal_partner_id"
+                     t-options='{"widget": "contact", "fields": ["address"], "no_marker": True}'/>
+            </address>
+        </t>
+        <t t-else="">
+            <address class="mb-0" t-field="o.partner_id"
+                     t-options='{"widget": "contact", "fields": ["address", "name"], "no_marker": True}'/>
+        </t>
+    </template>
+</odoo>

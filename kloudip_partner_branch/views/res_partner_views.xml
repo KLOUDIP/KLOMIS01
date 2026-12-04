@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_branch" model="ir.ui.view">
+        <field name="name">res.partner.form.kloudip_partner_branch</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <field name="branch_count" invisible="1"/>
+                <button name="action_view_branches" type="object" class="oe_stat_button" icon="fa-sitemap"
+                        invisible="branch_count == 0">
+                    <field name="branch_count" widget="statinfo" string="Branches"/>
+                </button>
+            </xpath>
+            <xpath expr="//field[@name='vat']" position="after">
+                <field name="is_branch" invisible="not is_company or not parent_id"
+                       groups="account.group_account_manager"/>
+                <field name="branch_name" invisible="not is_branch"
+                       required="is_branch" groups="account.group_account_manager"/>
+                <field name="legal_partner_id" readonly="1"
+                       invisible="not legal_partner_id or legal_partner_id == id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_search_branch" model="ir.ui.view">
+        <field name="name">res.partner.search.kloudip_partner_branch</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_res_partner_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <field name="legal_partner_id"/>
+                <filter name="filter_branches" string="Branches" domain="[('is_branch', '=', True)]"/>
+                <filter name="group_legal_partner" string="Legal Entity" context="{'group_by': 'legal_partner_id'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

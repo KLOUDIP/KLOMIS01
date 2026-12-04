@@ -1,17 +1,14 @@
 # -*- coding: utf-8 -*-
 
-from odoo import models, api
-from odoo.exceptions import UserError
+from odoo import _, models
 
 
 class AccountMove(models.Model):
     _inherit = 'account.move'
 
-    @api.model_create_multi
-    def create(self, vals_list):
-        for vals in vals_list:
-            if 'partner_id' in vals and 'partner_id' in vals:
-                partner = self.env['res.partner'].browse(vals.get('partner_id'))
-                if partner and partner.is_blocked:
-                    raise UserError("This contact is blocked. You cannot create a Sales Order.")
-        return super(AccountMove, self).create(vals_list)
+    # Drafts may be created; posting a customer invoice is blocked.
+    # Credit notes and vendor bills are not affected.
+    def _post(self, soft=True):
+        for move in self.filtered(lambda m: m.move_type in ('out_invoice', 'out_receipt')):
+            move.partner_id._check_not_blocked(_("post this invoice"))
+        return super()._post(soft=soft)

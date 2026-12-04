@@ -4,13 +4,14 @@
     "summary": "This module allow block/unblock contacts",
     "description": "This module allow block/unblock contacts",
     'category': 'Contact',
-    'version': '19.0.2.0.0',
+    'version': '19.0.3.0.0',
     "author": "BitbrainHub",
     "email": "bitbrainhub@gmail.com",
     'depends': [
         'contacts',
         'sale',
-        'account'
+        'account',
+        'sale_stock',
     ],
     'data': [
         'views/res_partner_views.xml',

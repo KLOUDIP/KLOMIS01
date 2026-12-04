@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_account_invoice_filter_branch" model="ir.ui.view">
+        <field name="name">account.move.search.kloudip_partner_branch</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_account_invoice_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <field name="legal_partner_id"/>
+                <filter name="group_legal_partner" string="Legal Entity" context="{'group_by': 'legal_partner_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_account_move_line_filter_branch" model="ir.ui.view">
+        <field name="name">account.move.line.search.kloudip_partner_branch</field>
+        <field name="model">account.move.line</field>
+        <field name="inherit_id" ref="account.view_account_move_line_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <field name="legal_partner_id"/>
+                <filter name="group_legal_partner" string="Legal Entity" context="{'group_by': 'legal_partner_id'}"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
