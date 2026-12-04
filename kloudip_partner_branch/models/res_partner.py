@@ -52,11 +52,31 @@ class ResPartner(models.Model):
                     "%(partner)s: a branch must be a Company contact with a parent company.",
                     partner=partner.display_name))
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            self._branch_address_type(vals)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        self._branch_address_type(vals)
+        return super().write(vals)
+
+    @api.model
+    def _branch_address_type(self, vals):
+        """A branch keeps its own address. Odoo copies the parent's address onto
+        every child of type "contact" (when it is linked and whenever the
+        parent's address changes), so a branch is stored as type "other"."""
+        if vals.get('is_branch') and vals.get('type', 'contact') == 'contact':
+            vals['type'] = 'other'
+
     @api.onchange('is_branch')
     def _onchange_is_branch(self):
         """Copy the parent's commercial defaults when a contact becomes a branch.
         They can be changed independently afterwards."""
         parent = self.parent_id
+        if self.is_branch and self.type == 'contact':
+            self.type = 'other'
         if not self.is_branch or not parent:
             return
         if not self.vat:
